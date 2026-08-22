@@ -3,9 +3,6 @@ name: Build TASKVN APK
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     name: Build Debug APK
@@ -22,39 +19,40 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Find Android project
-        id: project
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Check Android project
         shell: bash
         run: |
-          echo "Searching for gradlew..."
+          echo "=== Repository ==="
+          ls -la
 
-          if [ -f "./gradlew" ]; then
-            PROJECT_DIR="."
-          elif [ -f "./TASKVN-GITHUB/gradlew" ]; then
-            PROJECT_DIR="./TASKVN-GITHUB"
-          else
-            PROJECT_DIR=$(find . -type f -name "gradlew" -not -path "./.git/*" | head -n 1 | xargs -r dirname)
-          fi
+          echo "=== TASKVN-GITHUB ==="
+          ls -la TASKVN-GITHUB
 
-          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/gradlew" ]; then
-            echo "ERROR: Cannot find gradlew"
-            echo ""
-            echo "Repository structure:"
-            find . -maxdepth 4 -type f | sort
-            exit 1
-          fi
+          echo "=== APP ==="
+          ls -la TASKVN-GITHUB/app
 
-          PROJECT_DIR=$(realpath "$PROJECT_DIR")
+      - name: Build Debug APK
+        shell: bash
+        working-directory: TASKVN-GITHUB
+        run: |
+          gradle --version
+          gradle assembleDebug --stacktrace --no-daemon
 
-          echo "Android project found at:"
-          echo "$PROJECT_DIR"
-
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Make Gradle executable
+      - name: Find APK
         shell: bash
         run: |
-          chmod +x "${{ steps.project.outputs.project_dir }}/gradlew"
+          echo "=== APK files ==="
+          find TASKVN-GITHUB/app/build/outputs/apk -type f -name "*.apk" -print
 
-      - name: Check Gradle wrapper
-        working-directory: ${{ steps.project.outputs.project_dir }}
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TASKVN-debug-apk
+          path: TASKVN-GITHUB/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+        
